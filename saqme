@@ -1,0 +1,35 @@
+create table team (
+  user_id uuid primary key references auth.users on delete cascade
+);
+
+create table orders (
+  id bigint generated always as identity primary key,
+  user_id uuid not null default auth.uid() references auth.users,
+  category text not null,
+  details text not null,
+  address text not null,
+  due_at timestamptz not null,
+  phone text not null,
+  status text not null default 'new'
+    check (status in ('new','taken','done'))
+);
+
+alter table team enable row level security;
+alter table orders enable row level security;
+
+grant select on team to authenticated;
+grant select, insert, update on orders to authenticated;
+
+create policy "own team row" on team for select to authenticated
+  using (user_id = auth.uid());
+
+create policy "create own order" on orders for insert to authenticated
+  with check (user_id = auth.uid() and status = 'new');
+
+create policy "read own or team" on orders for select to authenticated
+  using (user_id = auth.uid()
+    or exists (select 1 from team where team.user_id = auth.uid()));
+
+create policy "team updates" on orders for update to authenticated
+  using (exists (select 1 from team where team.user_id = auth.uid()))
+  with check (exists (select 1 from team where team.user_id = auth.uid()));
